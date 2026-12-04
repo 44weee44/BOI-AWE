@@ -1,65 +1,93 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Farmer 3D Character — Game Ready Preview</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Фермер — 3D Персонаж</title>
   <link rel="stylesheet" href="style.css" />
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
-  <div id="ui">
-    <header>
-      <h1>FARMER — 3D CHARACTER</h1>
-      <p class="subtitle">Adult Male · Medium Athletic-Rural Build · Dirty & Weathered</p>
-    </header>
+  <!-- 3D Canvas -->
+  <div id="canvas-container" class="hidden"></div>
 
-    <div class="controls">
-      <button id="btn-reset" title="Reset camera">Reset View</button>
-      <button id="btn-pose" title="Toggle pose">Toggle Pose (A / T)</button>
-      <label class="toggle">
-        <input type="checkbox" id="wireframe" />
-        Wireframe
-      </label>
-      <label class="toggle">
-        <input type="checkbox" id="auto-rotate" checked />
-        Auto Rotate
-      </label>
+  <!-- LOADING -->
+  <div id="screen-loading" class="screen active">
+    <div class="loader">
+      <div class="spinner"></div>
+      <p>Загрузка...</p>
     </div>
-
-    <div class="info">
-      <div class="stat">
-        <span>Height</span>
-        <strong>~178 cm</strong>
-      </div>
-      <div class="stat">
-        <span>Weight</span>
-        <strong>~82 kg</strong>
-      </div>
-      <div class="stat">
-        <span>Topology</span>
-        <strong>Clean primitives</strong>
-      </div>
-      <div class="stat">
-        <span>Ready</span>
-        <strong>Preview / Prototype</strong>
-      </div>
-    </div>
-
-    <footer>
-      <p>Drag to orbit · Scroll to zoom · Right-drag to pan</p>
-      <p class="note">Procedural Three.js character approximating the provided turnaround. Replace with real GLB for production.</p>
-    </footer>
   </div>
 
-  <div id="canvas-container"></div>
+  <!-- CREATE CHARACTER -->
+  <div id="screen-create" class="screen">
+    <div class="panel create-panel">
+      <h1>Создание персонажа</h1>
+      <p class="hint">Выбери ник и возраст. Это определит стартовые параметры.</p>
+
+      <label class="field">
+        <span>Ник</span>
+        <input type="text" id="input-nick" maxlength="16" placeholder="Введи ник" autocomplete="off" />
+      </label>
+
+      <label class="field">
+        <span>Возраст: <strong id="age-value">7</strong> лет</span>
+        <input type="range" id="input-age" min="3" max="13" value="7" />
+        <div class="age-labels"><span>3</span><span>13</span></div>
+      </label>
+
+      <div class="preview-stats" id="create-preview"></div>
+
+      <button id="btn-create" class="btn primary" disabled>Создать персонажа</button>
+      <p class="note">Бесплатно доступен 1 слот сохранения</p>
+    </div>
+  </div>
+
+  <!-- SLOT SELECT -->
+  <div id="screen-slots" class="screen">
+    <div class="panel slots-panel">
+      <h1>Выбор слота</h1>
+      <p class="hint">Выбери персонажа или создай нового</p>
+      <div id="slots-list" class="slots-list"></div>
+      <p class="note">Дополнительные слоты — 199 ₽ (пока недоступно)</p>
+    </div>
+  </div>
+
+  <!-- MAIN (clean 3D) -->
+  <div id="screen-main" class="screen">
+    <button id="btn-info" class="fab" title="Информация">ℹ</button>
+    <button id="btn-slots" class="fab fab-secondary" title="Слоты">≡</button>
+  </div>
+
+  <!-- INFO OVERLAY -->
+  <div id="overlay-info" class="overlay">
+    <div class="panel info-panel">
+      <header>
+        <h2 id="info-nick">—</h2>
+        <button id="btn-close-info" class="btn-icon">×</button>
+      </header>
+      <div class="info-grid" id="info-grid"></div>
+      <div class="time-block">
+        <div class="time-row">
+          <span>Возраст персонажа</span>
+          <strong id="info-age-full">—</strong>
+        </div>
+        <div class="time-row">
+          <span>Онлайн сейчас</span>
+          <strong id="info-online">—</strong>
+        </div>
+        <p class="time-note">1 год жизни = 2 часа реального времени · время идёт только онлайн</p>
+      </div>
+    </div>
+  </div>
 
   <script type="importmap">
-    {
-      "imports": {
-        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
-      }
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
     }
+  }
   </script>
   <script type="module" src="main.js"></script>
 </body>
