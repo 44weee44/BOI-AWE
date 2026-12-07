@@ -2,7 +2,8 @@
   'use strict';
 
   // ========== CONFIG ==========
-  const FRAME_W = 125;
+  // Sheets cropped left labels, 1380px wide → 12 frames × 115px
+  const FRAME_W = 115;
   const FRAME_H = 250;
   const IDLE_FRAMES = 4;   // 0-3
   const WALK_START = 4;    // 4-11
