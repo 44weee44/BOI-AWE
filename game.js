@@ -4,33 +4,29 @@
   // ========== CONFIG ==========
   const FRAME_W = 125;
   const FRAME_H = 250;
-  const FRAMES_PER_DIR = 12;
-  const IDLE_FRAMES = 4;
+  const IDLE_FRAMES = 4;   // 0-3
+  const WALK_START = 4;    // 4-11
   const WALK_FRAMES = 8;
 
-  const PLAYER_SCALE = 0.55;
-  const ZOMBIE_SCALE = 0.52;
-  const PLAYER_SPEED = 2.4;
-  const ZOMBIE_SPEED = 1.15;
+  const PLAYER_SCALE = 0.52;
+  const ZOMBIE_SCALE = 0.50;
+  const PLAYER_SPEED = 2.6;
+  const ZOMBIE_SPEED = 1.05;
   const PLAYER_MAX_HP = 100;
   const ZOMBIE_MAX_HP = 100;
   const ZOMBIE_DAMAGE = 5;
-  const DAMAGE_COOLDOWN = 800; // ms between hits from same zombie
+  const DAMAGE_COOLDOWN = 900;
+
+  // Animation timing (ms per frame)
+  const IDLE_FRAME_MS = 280;   // slow & smooth idle
+  const WALK_FRAME_MS = 70;    // fluid walk
 
   const LEVEL_ZOMBIE_COUNT = {
-    1: 5,
-    2: 6,
-    3: 7,
-    4: 8,
-    5: 9,
-    6: 10,
-    7: 11,
-    8: 12,
-    9: 13,
-    10: 15
+    1: 5, 2: 6, 3: 7, 4: 8, 5: 9,
+    6: 10, 7: 11, 8: 12, 9: 13, 10: 15
   };
 
-  // Directions
+  // Sheet rows: 0=DOWN, 1=UP, 2=LEFT, 3=RIGHT
   const DIR = { DOWN: 0, UP: 1, LEFT: 2, RIGHT: 3 };
 
   // ========== STATE ==========
@@ -38,7 +34,6 @@
   let currentLevel = parseInt(localStorage.getItem('boi_awe_level') || '1', 10);
   let maxUnlocked = parseInt(localStorage.getItem('boi_awe_max') || '1', 10);
 
-  // DOM
   const $ = id => document.getElementById(id);
   const nicknameModal = $('nickname-modal');
   const mainMenu = $('main-menu');
@@ -54,29 +49,27 @@
   const gameOverMsg = $('game-over-msg');
   const playerInfo = $('player-info');
 
-  // Images
   const imgPlayer = new Image();
   const imgZombie = new Image();
   const imgDesert = new Image();
   let assetsLoaded = 0;
   const TOTAL_ASSETS = 3;
 
-  // Game runtime
   let mapW = 0, mapH = 0;
   let camX = 0, camY = 0;
   let player = null;
   let zombies = [];
-  let joystick = { active: false, dx: 0, dy: 0, angle: 0 };
+  let joystick = { active: false, dx: 0, dy: 0 };
   let lastTime = 0;
-  let animTime = 0;
   let gameRunning = false;
   let gameWon = false;
   let keys = {};
 
   // ========== INIT ==========
   function init() {
-    imgPlayer.src = 'player.jpg';
-    imgZombie.src = 'zombie.jpg';
+    // transparent PNGs
+    imgPlayer.src = 'player.png';
+    imgZombie.src = 'zombie.png';
     imgDesert.src = 'desert.jpg';
 
     [imgPlayer, imgZombie, imgDesert].forEach(img => {
@@ -84,7 +77,7 @@
         assetsLoaded++;
         if (assetsLoaded === TOTAL_ASSETS) onAssetsReady();
       };
-      img.onerror = () => console.error('Asset load fail', img.src);
+      img.onerror = () => console.error('Asset fail:', img.src);
     });
 
     bindUI();
@@ -154,10 +147,7 @@
       if (i > maxUnlocked) item.classList.add('locked');
 
       const status = i > maxUnlocked ? '🔒' : (i < currentLevel ? '✓' : (i === currentLevel ? '▶' : ''));
-      item.innerHTML = `
-        <span class="lvl-num">Уровень ${i}</span>
-        <span class="lvl-status">${status}</span>
-      `;
+      item.innerHTML = `<span class="lvl-num">Уровень ${i}</span><span class="lvl-status">${status}</span>`;
       if (i <= maxUnlocked) {
         item.style.cursor = 'pointer';
         item.addEventListener('click', () => {
@@ -189,60 +179,62 @@
   }
 
   function resizeCanvas() {
-    // Fit to viewport, keep aspect roughly
     const maxW = window.innerWidth;
-    const maxH = window.innerHeight - 20;
+    const maxH = window.innerHeight - 10;
     canvas.width = Math.min(maxW, 900);
-    canvas.height = Math.min(maxH, 600);
+    canvas.height = Math.min(maxH, 620);
 
-    // Map size based on desert image scaled
-    const scale = Math.max(canvas.width / imgDesert.width, canvas.height / imgDesert.height) * 1.15;
-    mapW = imgDesert.width * scale;
-    mapH = imgDesert.height * scale;
+    const scale = Math.max(canvas.width / imgDesert.width, canvas.height / imgDesert.height) * 1.12;
+    mapW = Math.floor(imgDesert.width * scale);
+    mapH = Math.floor(imgDesert.height * scale);
+  }
+
+  function createAnimState() {
+    return {
+      frame: 0,
+      timer: 0,
+      moving: false,
+      lastDir: DIR.DOWN,
+      state: 'idle' // 'idle' | 'walk'
+    };
   }
 
   function initEntities() {
-    // Player center of map
     player = {
       x: mapW / 2,
       y: mapH / 2,
       vx: 0, vy: 0,
       dir: DIR.DOWN,
-      frame: 0,
-      frameTimer: 0,
-      moving: false,
+      anim: createAnimState(),
       hp: PLAYER_MAX_HP,
       w: FRAME_W * PLAYER_SCALE,
       h: FRAME_H * PLAYER_SCALE,
-      radius: 22
+      radius: 20
     };
 
-    // Zombies
     zombies = [];
-    const baseCount = LEVEL_ZOMBIE_COUNT[currentLevel] || 5;
-    // slight random: ±1
-    const count = Math.max(3, baseCount + (Math.random() < 0.5 ? -1 : (Math.random() < 0.5 ? 1 : 0)));
+    const base = LEVEL_ZOMBIE_COUNT[currentLevel] || 5;
+    const count = Math.max(3, base + (Math.random() < 0.4 ? -1 : (Math.random() < 0.4 ? 1 : 0)));
 
     for (let i = 0; i < count; i++) {
       let zx, zy, dist;
       do {
-        zx = 80 + Math.random() * (mapW - 160);
-        zy = 80 + Math.random() * (mapH - 160);
+        zx = 90 + Math.random() * (mapW - 180);
+        zy = 90 + Math.random() * (mapH - 180);
         dist = Math.hypot(zx - player.x, zy - player.y);
-      } while (dist < 220);
+      } while (dist < 240);
 
       zombies.push({
         x: zx,
         y: zy,
         dir: DIR.DOWN,
-        frame: 0,
-        frameTimer: 0,
-        moving: true,
+        anim: createAnimState(),
         hp: ZOMBIE_MAX_HP,
         w: FRAME_W * ZOMBIE_SCALE,
         h: FRAME_H * ZOMBIE_SCALE,
-        radius: 20,
-        lastHit: 0
+        radius: 18,
+        lastHit: 0,
+        lastPlayerHit: 0
       });
     }
 
@@ -253,50 +245,87 @@
     const pct = Math.max(0, Math.round((player.hp / PLAYER_MAX_HP) * 100));
     playerHpBar.style.width = pct + '%';
     playerHpText.textContent = pct + '%';
-    if (pct > 60) {
+    if (pct > 55) {
       playerHpBar.style.background = 'linear-gradient(90deg, #27ae60, #2ecc71)';
-    } else if (pct > 30) {
+    } else if (pct > 25) {
       playerHpBar.style.background = 'linear-gradient(90deg, #d35400, #e67e22)';
     } else {
       playerHpBar.style.background = 'linear-gradient(90deg, #c0392b, #e74c3c)';
     }
   }
 
+  // ========== ANIMATION ==========
+  function updateAnim(ent, dt, isMoving) {
+    const anim = ent.anim;
+    const prevState = anim.state;
+    const prevDir = anim.lastDir;
+
+    anim.state = isMoving ? 'walk' : 'idle';
+    anim.lastDir = ent.dir;
+
+    // hard reset when state or direction changes → no jump/glitch
+    if (anim.state !== prevState || ent.dir !== prevDir) {
+      anim.timer = 0;
+      if (anim.state === 'idle') {
+        anim.frame = 0; // start from calm pose
+      } else {
+        anim.frame = WALK_START;
+      }
+    }
+
+    const frameMs = anim.state === 'idle' ? IDLE_FRAME_MS : WALK_FRAME_MS;
+    anim.timer += dt;
+
+    if (anim.timer >= frameMs) {
+      anim.timer -= frameMs;
+
+      if (anim.state === 'idle') {
+        // soft idle: 0 → 1 → 2 → 1 → 0 loop (gentle breathe)
+        // or simple slow cycle 0-3
+        anim.frame = (anim.frame + 1) % IDLE_FRAMES;
+      } else {
+        anim.frame++;
+        if (anim.frame >= WALK_START + WALK_FRAMES) {
+          anim.frame = WALK_START;
+        }
+      }
+    }
+  }
+
   // ========== LOOP ==========
   function loop(now) {
     if (!gameRunning) return;
-    const dt = Math.min(32, now - lastTime);
+    const dt = Math.min(40, now - lastTime);
     lastTime = now;
-    animTime += dt;
 
     update(dt);
     render();
-
     requestAnimationFrame(loop);
   }
 
   function update(dt) {
     if (!player || player.hp <= 0) return;
 
-    // Movement from joystick + keyboard
+    // input
     let mx = joystick.dx;
     let my = joystick.dy;
 
-    if (keys['ArrowUp'] || keys['w'] || keys['ц']) my -= 1;
-    if (keys['ArrowDown'] || keys['s'] || keys['ы']) my += 1;
-    if (keys['ArrowLeft'] || keys['a'] || keys['ф']) mx -= 1;
-    if (keys['ArrowRight'] || keys['d'] || keys['в']) mx += 1;
+    if (keys['arrowup'] || keys['w'] || keys['ц']) my -= 1;
+    if (keys['arrowdown'] || keys['s'] || keys['ы']) my += 1;
+    if (keys['arrowleft'] || keys['a'] || keys['ф']) mx -= 1;
+    if (keys['arrowright'] || keys['d'] || keys['в']) mx += 1;
 
     const len = Math.hypot(mx, my);
-    if (len > 0.05) {
+    const moving = len > 0.12;
+
+    if (moving) {
       mx /= len;
       my /= len;
       player.vx = mx * PLAYER_SPEED;
       player.vy = my * PLAYER_SPEED;
-      player.moving = true;
 
-      // direction
-      if (Math.abs(mx) > Math.abs(my)) {
+      // prioritize stronger axis for direction (cleaner turns)
+      if (Math.abs(mx) > Math.abs(my) * 1.15) {
         player.dir = mx > 0 ? DIR.RIGHT : DIR.LEFT;
       } else {
         player.dir = my > 0 ? DIR.DOWN : DIR.UP;
@@ -304,22 +333,20 @@
     } else {
       player.vx = 0;
       player.vy = 0;
-      player.moving = false;
     }
 
     player.x += player.vx;
     player.y += player.vy;
 
-    // clamp to map
-    const halfW = player.w * 0.35;
-    const halfH = player.h * 0.4;
+    // clamp
+    const halfW = player.w * 0.32;
+    const halfH = player.h * 0.38;
     player.x = Math.max(halfW, Math.min(mapW - halfW, player.x));
     player.y = Math.max(halfH, Math.min(mapH - halfH, player.y));
 
-    // animate player
-    animateEntity(player, dt, 80);
+    updateAnim(player, dt, moving);
 
-    // Zombies AI + collision
+    // zombies
     const nowMs = performance.now();
     for (const z of zombies) {
       if (z.hp <= 0) continue;
@@ -328,29 +355,28 @@
       const dy = player.y - z.y;
       const dist = Math.hypot(dx, dy);
 
-      if (dist > 4) {
+      let zMoving = false;
+      if (dist > 6) {
         const nx = dx / dist;
         const ny = dy / dist;
         z.x += nx * ZOMBIE_SPEED;
         z.y += ny * ZOMBIE_SPEED;
-        z.moving = true;
+        zMoving = true;
 
-        if (Math.abs(nx) > Math.abs(ny)) {
+        // direction: prefer horizontal when close to 45° to avoid rapid flipping
+        if (Math.abs(nx) > Math.abs(ny) * 1.1) {
           z.dir = nx > 0 ? DIR.RIGHT : DIR.LEFT;
         } else {
           z.dir = ny > 0 ? DIR.DOWN : DIR.UP;
         }
-      } else {
-        z.moving = false;
       }
 
-      // clamp zombies lightly
-      z.x = Math.max(30, Math.min(mapW - 30, z.x));
-      z.y = Math.max(40, Math.min(mapH - 40, z.y));
+      z.x = Math.max(28, Math.min(mapW - 28, z.x));
+      z.y = Math.max(36, Math.min(mapH - 36, z.y));
 
-      animateEntity(z, dt, 90);
+      updateAnim(z, dt, zMoving);
 
-      // damage
+      // damage player
       if (dist < player.radius + z.radius) {
         if (nowMs - z.lastHit > DAMAGE_COOLDOWN) {
           z.lastHit = nowMs;
@@ -362,54 +388,31 @@
           }
         }
       }
-    }
 
-    // simple "attack" – player walks into zombie to damage it (for demo)
-    // real attack would need button; for now contact also damages zombie slightly slower
-    for (const z of zombies) {
-      if (z.hp <= 0) continue;
-      const dist = Math.hypot(player.x - z.x, player.y - z.y);
-      if (dist < player.radius + z.radius - 4) {
-        // deal 8 dmg every 600ms when overlapping (player "pushing")
-        if (!z._lastPlayerHit) z._lastPlayerHit = 0;
-        if (nowMs - z._lastPlayerHit > 600) {
-          z._lastPlayerHit = nowMs;
-          z.hp = Math.max(0, z.hp - 12);
+      // player contact damage to zombie
+      if (dist < player.radius + z.radius - 2) {
+        if (nowMs - z.lastPlayerHit > 550) {
+          z.lastPlayerHit = nowMs;
+          z.hp = Math.max(0, z.hp - 14);
         }
       }
     }
 
-    // win check
+    // win
     if (zombies.every(z => z.hp <= 0) && !gameWon) {
       gameWon = true;
       if (currentLevel >= maxUnlocked && currentLevel < 10) {
         maxUnlocked = currentLevel + 1;
         localStorage.setItem('boi_awe_max', String(maxUnlocked));
       }
-      setTimeout(() => endGame(true), 400);
+      setTimeout(() => endGame(true), 350);
     }
 
-    // camera follow
+    // camera
     camX = player.x - canvas.width / 2;
     camY = player.y - canvas.height / 2;
     camX = Math.max(0, Math.min(mapW - canvas.width, camX));
     camY = Math.max(0, Math.min(mapH - canvas.height, camY));
-  }
-
-  function animateEntity(ent, dt, frameMs) {
-    ent.frameTimer += dt;
-    if (ent.frameTimer >= frameMs) {
-      ent.frameTimer = 0;
-      if (ent.moving) {
-        // walk frames 4..11
-        const start = IDLE_FRAMES;
-        ent.frame = start + ((ent.frame - start + 1) % WALK_FRAMES);
-        if (ent.frame < start) ent.frame = start;
-      } else {
-        // idle 0..3
-        ent.frame = (ent.frame + 1) % IDLE_FRAMES;
-      }
-    }
   }
 
   function endGame(won) {
@@ -432,43 +435,44 @@
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // background (desert)
     ctx.save();
     ctx.translate(-camX, -camY);
+
+    // desert
     ctx.drawImage(imgDesert, 0, 0, mapW, mapH);
 
-    // soft edge vignette / bounds feel
-    // (optional, keep simple)
+    // zombies (sort by y for simple depth)
+    const sorted = zombies
+      .filter(z => z.hp > 0)
+      .sort((a, b) => a.y - b.y);
 
-    // zombies
-    for (const z of zombies) {
-      if (z.hp <= 0) continue;
-      drawSprite(imgZombie, z.dir, z.frame, z.x, z.y, z.w, z.h);
-      // hp bar above head
-      drawHpBar(z.x, z.y - z.h * 0.48, z.w * 0.7, z.hp / ZOMBIE_MAX_HP, false);
+    for (const z of sorted) {
+      drawSprite(imgZombie, z.dir, z.anim.frame, z.x, z.y, z.w, z.h);
+      drawHpBar(z.x, z.y - z.h * 0.46, z.w * 0.65, z.hp / ZOMBIE_MAX_HP);
     }
 
     // player
-    drawSprite(imgPlayer, player.dir, player.frame, player.x, player.y, player.w, player.h);
+    drawSprite(imgPlayer, player.dir, player.anim.frame, player.x, player.y, player.w, player.h);
 
     ctx.restore();
   }
 
   function drawSprite(img, dir, frame, x, y, w, h) {
-    const sx = frame * FRAME_W;
+    const sx = Math.floor(frame) * FRAME_W;
     const sy = dir * FRAME_H;
+    // slight subpixel for smoother feel
     ctx.drawImage(
       img,
       sx, sy, FRAME_W, FRAME_H,
-      x - w / 2, y - h / 2, w, h
+      Math.round(x - w / 2), Math.round(y - h / 2), w, h
     );
   }
 
-  function drawHpBar(x, y, width, ratio, showPct) {
-    const h = 6;
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  function drawHpBar(x, y, width, ratio) {
+    const h = 5;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(x - width / 2 - 1, y - 1, width + 2, h + 2);
-    ctx.fillStyle = ratio > 0.5 ? '#2ecc71' : (ratio > 0.25 ? '#e67e22' : '#e74c3c');
+    ctx.fillStyle = ratio > 0.45 ? '#2ecc71' : (ratio > 0.2 ? '#e67e22' : '#e74c3c');
     ctx.fillRect(x - width / 2, y, width * Math.max(0, ratio), h);
   }
 
@@ -476,21 +480,14 @@
   function setupJoystick() {
     const base = $('joystick-base');
     const knob = $('joystick-knob');
-    const maxR = 32;
+    const maxR = 34;
 
     function getPos(e) {
       const rect = base.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-      let clientX, clientY;
-      if (e.touches && e.touches[0]) {
-        clientX = e.touches[0].clientX;
-        clientY = e.touches[0].clientY;
-      } else {
-        clientX = e.clientX;
-        clientY = e.clientY;
-      }
-      return { x: clientX - cx, y: clientY - cy };
+      const t = e.touches ? e.touches[0] : e;
+      return { x: t.clientX - cx, y: t.clientY - cy };
     }
 
     function onStart(e) {
@@ -514,7 +511,7 @@
       joystick.dy = dy / maxR;
     }
 
-    function onEnd(e) {
+    function onEnd() {
       joystick.active = false;
       joystick.dx = 0;
       joystick.dy = 0;
@@ -532,7 +529,6 @@
   function setupKeyboard() {
     window.addEventListener('keydown', e => {
       keys[e.key.toLowerCase()] = true;
-      // prevent scroll
       if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
     });
     window.addEventListener('keyup', e => {
@@ -540,11 +536,9 @@
     });
   }
 
-  // resize
   window.addEventListener('resize', () => {
     if (gameRunning) resizeCanvas();
   });
 
-  // start
   init();
 })();
