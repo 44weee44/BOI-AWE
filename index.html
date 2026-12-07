@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>BOI AWE</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Nickname modal (first launch) -->
+  <div id="nickname-modal" class="modal hidden">
+    <div class="modal-content">
+      <h2>BOI AWE</h2>
+      <p>Введите игровой ник</p>
+      <input type="text" id="nickname-input" maxlength="16" placeholder="Никнейм" autocomplete="off">
+      <button id="nickname-submit">Начать</button>
+    </div>
+  </div>
+
+  <!-- Main menu -->
+  <div id="main-menu" class="screen hidden">
+    <h1 class="game-title">BOI AWE</h1>
+    <div class="menu-buttons">
+      <button id="btn-levels" class="btn-small">Посмотреть уровни</button>
+      <button id="btn-play" class="btn-play">ИГРАТЬ</button>
+    </div>
+    <div id="player-info" class="player-info"></div>
+  </div>
+
+  <!-- Levels panel (slide) -->
+  <div id="levels-panel" class="levels-panel">
+    <div class="levels-header">
+      <h3>Уровни</h3>
+      <button id="btn-close-levels">×</button>
+    </div>
+    <div id="levels-list" class="levels-list"></div>
+  </div>
+
+  <!-- Game screen -->
+  <div id="game-screen" class="screen hidden">
+    <div id="hud">
+      <div id="level-title">
+        <div class="level-name">BOI AWE</div>
+        <div class="level-sub">УР. <span id="current-level-num">1</span></div>
+      </div>
+      <div id="hp-container">
+        <div class="hp-label">HP</div>
+        <div class="hp-bar-outer">
+          <div id="player-hp-bar" class="hp-bar-inner"></div>
+        </div>
+        <div id="player-hp-text">100%</div>
+      </div>
+    </div>
+    <canvas id="game-canvas"></canvas>
+    <div id="joystick-zone">
+      <div id="joystick-base">
+        <div id="joystick-knob"></div>
+      </div>
+    </div>
+    <div id="game-over" class="overlay hidden">
+      <div class="overlay-content">
+        <h2 id="game-over-title">ПОРАЖЕНИЕ</h2>
+        <p id="game-over-msg"></p>
+        <button id="btn-restart">Заново</button>
+        <button id="btn-menu">В меню</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
