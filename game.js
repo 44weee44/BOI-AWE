@@ -2,15 +2,15 @@
   'use strict';
 
   // ========== CONFIG ==========
-  // Sheets cropped left labels, 1380px wide → 12 frames × 115px
-  const FRAME_W = 115;
-  const FRAME_H = 250;
+  // Clean atlas: 12 frames × 4 dirs, each frame 90×150 (no labels, flood-fill alpha)
+  const FRAME_W = 90;
+  const FRAME_H = 150;
   const IDLE_FRAMES = 4;   // 0-3
   const WALK_START = 4;    // 4-11
   const WALK_FRAMES = 8;
 
-  const PLAYER_SCALE = 0.52;
-  const ZOMBIE_SCALE = 0.50;
+  const PLAYER_SCALE = 0.85;
+  const ZOMBIE_SCALE = 0.82;
   const PLAYER_SPEED = 2.6;
   const ZOMBIE_SPEED = 1.05;
   const PLAYER_MAX_HP = 100;
