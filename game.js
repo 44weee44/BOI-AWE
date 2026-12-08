@@ -1,13 +1,13 @@
 (() => {
   'use strict';
 
-  // Atlases built from user packs: cols = idle(4) + walk
-  const P_FW=100, P_FH=200, P_COLS=13, P_IDLE=4;
-  const Z_FW=100, Z_FH=180, Z_COLS=14, Z_IDLE=4;
-  const D_FW=110, D_FH=110, D_COLS=10, D_IDLE=4;
+  // New atlases from user sheets
+  const P_FW=90, P_FH=160, P_COLS=10, P_IDLE=3;
+  const Z_FW=90, Z_FH=150, Z_COLS=8, Z_IDLE=2;
+  const D_FW=100, D_FH=100, D_COLS=6, D_IDLE=2;
 
-  const IDLE_MS=280, WALK_MS=70, DRONE_IDLE_MS=140, DRONE_MOVE_MS=55;
-  const PLAYER_SCALE=0.72, ZOMBIE_SCALE=0.70, DRONE_SCALE=0.58;
+  const IDLE_MS=300, WALK_MS=72, DRONE_IDLE_MS=160, DRONE_MOVE_MS=55;
+  const PLAYER_SCALE=0.78, ZOMBIE_SCALE=0.72, DRONE_SCALE=0.62;
   const PLAYER_SPEED=2.55, ZOMBIE_SPEED=1.05;
   const PLAYER_MAX_HP=100, ZOMBIE_MAX_HP=100, ZOMBIE_DAMAGE=5, DAMAGE_CD=900;
   const DRONE_DMG=5, DRONE_AMMO=10, DRONE_RELOAD=10000, DRONE_FIRE_RATE=1000;
@@ -19,41 +19,47 @@
   let nickname=localStorage.getItem('boi_awe_nick')||'';
   let currentLevel=parseInt(localStorage.getItem('boi_awe_level')||'1',10);
   let maxUnlocked=parseInt(localStorage.getItem('boi_awe_max')||'1',10);
+  let coins=parseInt(localStorage.getItem('boi_awe_coins')||'0',10);
 
   const $=id=>document.getElementById(id);
   const canvas=$('game-canvas'), ctx=canvas.getContext('2d');
-  const imgP=new Image(), imgZ=new Image(), imgD=new Image(), imgB=new Image(), imgMap=new Image();
-  let loaded=0;
+  const imgP=new Image(), imgZ=new Image(), imgD=new Image(), imgB=new Image(), imgMap=new Image(), imgCoin=new Image();
+  let loaded=0, TOTAL=6;
 
   let mapW=0,mapH=0,camX=0,camY=0;
-  let player=null,drone=null,zombies=[],bullets=[],pendingZombies=[];
+  let player=null,drone=null,zombies=[],bullets=[],pendingZombies=[],coinFX=[];
   let joystick={active:false,dx:0,dy:0};
   let lastTime=0, gameRunning=false, gameWon=false, keys={};
   let prepLeft=0, prepActive=false;
 
+  // wardrobe idle anim
+  let wardrobeRAF=0, wardrobeFrame=0, wardrobeTimer=0;
+
   function init(){
     imgP.src='player.png'; imgZ.src='zombie.png'; imgD.src='drone.png';
-    imgB.src='bullet.png'; imgMap.src='desert.jpg';
-    [imgP,imgZ,imgD,imgB,imgMap].forEach(im=>{
-      im.onload=()=>{ if(++loaded===5) onReady(); };
+    imgB.src='bullet.png'; imgMap.src='desert.jpg'; imgCoin.src='coin.png';
+    [imgP,imgZ,imgD,imgB,imgMap,imgCoin].forEach(im=>{
+      im.onload=()=>{ if(++loaded===TOTAL) onReady(); };
       im.onerror=()=>console.error('fail',im.src);
     });
     bindUI(); setupJoystick(); setupKeyboard();
+    updateCoinUI();
   }
 
   function onReady(){
     if(!nickname) $('nickname-modal').classList.remove('hidden');
     else showMain();
-    drawPreview($('preview-char'), imgP, 0, 0, P_FW, P_FH, 0.7);
-    drawPreview($('preview-drone'), imgD, 0, 0, D_FW, D_FH, 0.8);
   }
 
-  function drawPreview(c,img,sx,sy,sw,sh,sc){
-    if(!c) return;
-    const cx=c.getContext('2d');
-    cx.clearRect(0,0,c.width,c.height);
-    const dw=sw*sc, dh=sh*sc;
-    cx.drawImage(img,sx,sy,sw,sh,(c.width-dw)/2,(c.height-dh)/2,dw,dh);
+  function updateCoinUI(){
+    const m=$('menu-coin-count'), g=$('game-coin-count');
+    if(m) m.textContent=coins;
+    if(g) g.textContent=coins;
+  }
+  function addCoins(n){
+    coins+=n;
+    localStorage.setItem('boi_awe_coins', String(coins));
+    updateCoinUI();
   }
 
   function bindUI(){
@@ -68,9 +74,7 @@
       $('main-menu').classList.add('hidden');
       $('settings-screen').classList.remove('hidden');
     };
-    $('btn-back-settings').onclick=()=>{
-      $('settings-screen').classList.add('hidden'); showMain();
-    };
+    $('btn-back-settings').onclick=()=>{ $('settings-screen').classList.add('hidden'); showMain(); };
     $('btn-save-nick').onclick=()=>{
       const v=$('settings-nick').value.trim();
       if(v.length>=2){ nickname=v; localStorage.setItem('boi_awe_nick',nickname); $('settings-screen').classList.add('hidden'); showMain(); }
@@ -79,8 +83,10 @@
     $('btn-wardrobe').onclick=()=>{
       $('main-menu').classList.add('hidden');
       $('wardrobe-screen').classList.remove('hidden');
+      startWardrobeAnim();
     };
     $('btn-back-wardrobe').onclick=()=>{
+      stopWardrobeAnim();
       $('wardrobe-screen').classList.add('hidden'); showMain();
     };
     document.querySelectorAll('.wardrobe-tabs .tab').forEach(t=>{
@@ -99,6 +105,38 @@
     };
   }
 
+  function startWardrobeAnim(){
+    stopWardrobeAnim();
+    wardrobeFrame=0; wardrobeTimer=0;
+    const loop=(t)=>{
+      wardrobeRAF=requestAnimationFrame(loop);
+      wardrobeTimer+=16;
+      if(wardrobeTimer>320){
+        wardrobeTimer=0;
+        wardrobeFrame=(wardrobeFrame+1)%P_IDLE;
+      }
+      // char idle
+      const c=$('preview-char');
+      if(c){
+        const cx=c.getContext('2d');
+        cx.clearRect(0,0,c.width,c.height);
+        const sc=0.85, dw=P_FW*sc, dh=P_FH*sc;
+        cx.drawImage(imgP, wardrobeFrame*P_FW, 0, P_FW,P_FH, (c.width-dw)/2,(c.height-dh)/2, dw,dh);
+      }
+      // drone idle
+      const d=$('preview-drone');
+      if(d){
+        const dx=d.getContext('2d');
+        dx.clearRect(0,0,d.width,d.height);
+        const sc=0.9, dw=D_FW*sc, dh=D_FH*sc;
+        const df=wardrobeFrame%D_IDLE;
+        dx.drawImage(imgD, df*D_FW, 0, D_FW,D_FH, (d.width-dw)/2,(d.height-dh)/2, dw,dh);
+      }
+    };
+    wardrobeRAF=requestAnimationFrame(loop);
+  }
+  function stopWardrobeAnim(){ if(wardrobeRAF) cancelAnimationFrame(wardrobeRAF); wardrobeRAF=0; }
+
   function submitNick(){
     const v=$('nickname-input').value.trim();
     if(v.length<2){ $('nickname-input').style.borderColor='#c0392b'; return; }
@@ -108,6 +146,7 @@
   function showMain(){
     $('main-menu').classList.remove('hidden');
     $('player-info').textContent=nickname?'Игрок: '+nickname:'';
+    updateCoinUI();
   }
   function renderLevels(){
     const list=$('levels-list'); list.innerHTML='';
@@ -129,14 +168,13 @@
     $('levels-panel').classList.remove('open');
     $('game-screen').classList.remove('hidden');
     $('game-over').classList.add('hidden');
-    resize();
-    initEntities();
-    // 5 sec prep — zombies not yet active
+    resize(); initEntities();
     prepActive=true; prepLeft=PREP_SEC;
     $('prep-overlay').classList.remove('hidden');
     $('prep-text').textContent=String(PREP_SEC);
     gameRunning=true; gameWon=false;
     lastTime=performance.now();
+    updateCoinUI();
     requestAnimationFrame(loop);
   }
 
@@ -146,20 +184,15 @@
     const sc=Math.max(canvas.width/imgMap.width, canvas.height/imgMap.height)*1.12;
     mapW=Math.floor(imgMap.width*sc); mapH=Math.floor(imgMap.height*sc);
   }
-
   function mkAnim(){ return {frame:0,timer:0,state:'idle',lastDir:0}; }
 
   function initEntities(){
-    player={
-      x:mapW/2,y:mapH/2,vx:0,vy:0,dir:DIR.DOWN,anim:mkAnim(),
-      hp:PLAYER_MAX_HP,w:P_FW*PLAYER_SCALE,h:P_FH*PLAYER_SCALE,r:18
-    };
-    drone={
-      x:player.x-40,y:player.y-50,dir:DIR.DOWN,anim:mkAnim(),
+    player={ x:mapW/2,y:mapH/2,vx:0,vy:0,dir:DIR.DOWN,anim:mkAnim(),
+      hp:PLAYER_MAX_HP,w:P_FW*PLAYER_SCALE,h:P_FH*PLAYER_SCALE,r:18 };
+    drone={ x:player.x-40,y:player.y-50,dir:DIR.DOWN,anim:mkAnim(),
       w:D_FW*DRONE_SCALE,h:D_FH*DRONE_SCALE,
-      ammo:DRONE_AMMO,reloading:false,reloadT:0,lastShot:0,target:null
-    };
-    zombies=[]; bullets=[]; pendingZombies=[];
+      ammo:DRONE_AMMO,reloading:false,reloadT:0,lastShot:0,target:null };
+    zombies=[]; bullets=[]; pendingZombies=[]; coinFX=[];
     const base=LEVEL_Z[currentLevel]||5;
     const cnt=Math.max(3, base+(Math.random()<0.4?-1:(Math.random()<0.4?1:0)));
     for(let i=0;i<cnt;i++){
@@ -173,17 +206,13 @@
     }
     updateHp();
   }
-
-  function spawnPending(){
-    zombies=pendingZombies; pendingZombies=[];
-  }
+  function spawnPending(){ zombies=pendingZombies; pendingZombies=[]; }
 
   function updateHp(){
     const pct=Math.max(0,Math.round(player.hp/PLAYER_MAX_HP*100));
     $('player-hp-bar').style.width=pct+'%';
     $('player-hp-text').textContent=pct+'%';
-    const b=$('player-hp-bar');
-    b.style.background=pct>55?'#2ecc71':(pct>25?'#e67e22':'#c0392b');
+    $('player-hp-bar').style.background=pct>55?'#2ecc71':(pct>25?'#e67e22':'#c0392b');
   }
 
   function updateAnim(ent,dt,moving,idleMs,walkMs,idleCount,totalCols){
@@ -198,39 +227,37 @@
     a.timer+=dt;
     if(a.timer>=ms){
       a.timer-=ms;
-      if(a.state==='idle'){
-        a.frame=(a.frame+1)%Math.max(1,idleCount);
-      } else {
-        a.frame++;
-        if(a.frame>=totalCols) a.frame=idleCount;
-      }
+      if(a.state==='idle') a.frame=(a.frame+1)%Math.max(1,idleCount);
+      else { a.frame++; if(a.frame>=totalCols) a.frame=idleCount; }
+    }
+  }
+
+  function spawnCoinFX(x,y){
+    // visual floating coin + particles
+    coinFX.push({x,y,vy:-1.8, life:900, alpha:1, collected:false});
+    for(let i=0;i<6;i++){
+      const a=Math.random()*Math.PI*2, sp=1+Math.random()*2.5;
+      coinFX.push({x,y,vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-1, life:400+Math.random()*300, alpha:1, particle:true});
     }
   }
 
   function loop(now){
     if(!gameRunning) return;
     const dt=Math.min(40,now-lastTime); lastTime=now;
-    update(dt,now);
-    render();
+    update(dt,now); render();
     requestAnimationFrame(loop);
   }
 
   function update(dt,now){
     if(!player||player.hp<=0) return;
 
-    // prep countdown
     if(prepActive){
       prepLeft-=dt/1000;
       const sec=Math.ceil(prepLeft);
       $('prep-text').textContent=sec>0?String(sec):'GO';
-      if(prepLeft<=0){
-        prepActive=false;
-        $('prep-overlay').classList.add('hidden');
-        spawnPending();
-      }
+      if(prepLeft<=0){ prepActive=false; $('prep-overlay').classList.add('hidden'); spawnPending(); }
     }
 
-    // player
     let mx=joystick.dx, my=joystick.dy;
     if(keys['arrowup']||keys['w']||keys['ц']) my-=1;
     if(keys['arrowdown']||keys['s']||keys['ы']) my+=1;
@@ -250,15 +277,11 @@
     player.y=Math.max(hh,Math.min(mapH-hh,player.y));
     updateAnim(player,dt,moving,IDLE_MS,WALK_MS,P_IDLE,P_COLS);
 
-    // drone follow
-    const tx=player.x-36, ty=player.y-55;
-    drone.x+=(tx-drone.x)*0.07; drone.y+=(ty-drone.y)*0.07;
+    // drone
+    drone.x+=(player.x-36-drone.x)*0.07;
+    drone.y+=(player.y-55-drone.y)*0.07;
     let nearest=null, nd=1e9;
-    for(const z of zombies){
-      if(z.hp<=0) continue;
-      const d=Math.hypot(z.x-drone.x,z.y-drone.y);
-      if(d<nd){ nd=d; nearest=z; }
-    }
+    for(const z of zombies){ if(z.hp<=0) continue; const d=Math.hypot(z.x-drone.x,z.y-drone.y); if(d<nd){nd=d;nearest=z;} }
     drone.target=nearest;
     const dMoving=Math.hypot(player.vx,player.vy)>0.3;
     if(nearest){
@@ -268,7 +291,6 @@
     } else drone.dir=player.dir;
     updateAnim(drone,dt,dMoving,DRONE_IDLE_MS,DRONE_MOVE_MS,D_IDLE,D_COLS);
 
-    // drone combat only after prep
     if(!prepActive){
       if(drone.reloading){
         drone.reloadT-=dt;
@@ -288,13 +310,14 @@
       for(const z of zombies){
         if(z.hp<=0) continue;
         if(Math.hypot(b.x-z.x,b.y-z.y)<z.r+8){
-          z.hp=Math.max(0,z.hp-DRONE_DMG); b.hit=true; b.life=0; break;
+          z.hp=Math.max(0,z.hp-DRONE_DMG);
+          if(z.hp<=0){ addCoins(1); spawnCoinFX(z.x,z.y); }
+          b.hit=true; b.life=0; break;
         }
       }
     }
     bullets=bullets.filter(b=>!b.hit&&b.life>0);
 
-    // zombies only after spawn
     for(const z of zombies){
       if(z.hp<=0) continue;
       const dx=player.x-z.x, dy=player.y-z.y, dist=Math.hypot(dx,dy);
@@ -316,16 +339,30 @@
         }
       }
       if(dist<player.r+z.r-2){
-        if(now-z.lastPHit>550){ z.lastPHit=now; z.hp=Math.max(0,z.hp-12); }
+        if(now-z.lastPHit>550){
+          z.lastPHit=now; z.hp=Math.max(0,z.hp-12);
+          if(z.hp<=0){ addCoins(1); spawnCoinFX(z.x,z.y); }
+        }
       }
     }
+
+    // coin fx update
+    for(const c of coinFX){
+      c.life-=dt;
+      if(c.particle){
+        c.x+=c.vx||0; c.y+=c.vy||0; c.vy=(c.vy||0)+0.08; c.alpha=Math.max(0,c.life/400);
+      } else {
+        c.y+=c.vy; c.vy*=0.96; c.alpha=Math.min(1, c.life/400);
+      }
+    }
+    coinFX=coinFX.filter(c=>c.life>0);
 
     if(!prepActive && zombies.length && zombies.every(z=>z.hp<=0) && !gameWon){
       gameWon=true;
       if(currentLevel>=maxUnlocked && currentLevel<10){
         maxUnlocked=currentLevel+1; localStorage.setItem('boi_awe_max',String(maxUnlocked));
       }
-      setTimeout(()=>endGame(true),350);
+      setTimeout(()=>endGame(true),400);
     }
 
     camX=player.x-canvas.width/2; camY=player.y-canvas.height/2;
@@ -362,6 +399,19 @@
     for(const b of bullets){
       ctx.save(); ctx.translate(b.x,b.y); ctx.rotate(b.ang);
       ctx.drawImage(imgB,-10,-8,36,16); ctx.restore();
+    }
+
+    // coin fx
+    for(const c of coinFX){
+      ctx.globalAlpha=c.alpha;
+      if(c.particle){
+        ctx.fillStyle='#6dba5a';
+        ctx.beginPath(); ctx.arc(c.x,c.y,3,0,Math.PI*2); ctx.fill();
+      } else {
+        const s=22;
+        ctx.drawImage(imgCoin, c.x-s/2, c.y-s/2, s, s);
+      }
+      ctx.globalAlpha=1;
     }
 
     drawSpr(imgD,drone.dir,drone.anim.frame,D_FW,D_FH,drone.x,drone.y,drone.w,drone.h);
