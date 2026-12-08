@@ -1,10 +1,14 @@
 (() => {
   'use strict';
 
-  // New atlases from user sheets
+  // New atlases from user sheets (cols = max; per-dir limits below)
   const P_FW=90, P_FH=160, P_COLS=10, P_IDLE=3;
   const Z_FW=90, Z_FH=150, Z_COLS=8, Z_IDLE=2;
   const D_FW=100, D_FH=100, D_COLS=6, D_IDLE=2;
+  // non-empty frames per direction (row): clamp to avoid blank flash
+  const P_MAX = [9,10,9,9];
+  const Z_MAX = [7,7,8,8];
+  const D_MAX = [6,5,4,3];
 
   const IDLE_MS=300, WALK_MS=72, DRONE_IDLE_MS=160, DRONE_MOVE_MS=55;
   const PLAYER_SCALE=0.78, ZOMBIE_SCALE=0.72, DRONE_SCALE=0.62;
@@ -215,20 +219,52 @@
     $('player-hp-bar').style.background=pct>55?'#2ecc71':(pct>25?'#e67e22':'#c0392b');
   }
 
-  function updateAnim(ent,dt,moving,idleMs,walkMs,idleCount,totalCols){
-    const a=ent.anim, prev=a.state, pdir=a.lastDir;
-    a.state=moving?'walk':'idle';
-    a.lastDir=ent.dir;
-    if(a.state!==prev || ent.dir!==pdir){
-      a.timer=0;
-      a.frame=a.state==='idle'?0:idleCount;
+  function updateAnim(ent,dt,moving,idleMs,walkMs,idleCount,maxPerDir){
+    const a=ent.anim;
+    const prevState=a.state;
+    const prevDir=a.lastDir;
+    const maxF = Math.max(1, (maxPerDir && maxPerDir[ent.dir]) || idleCount+1);
+    const walkStart = Math.min(idleCount, maxF-1);
+    const walkEnd = maxF; // exclusive
+
+    a.state = moving ? 'walk' : 'idle';
+    a.lastDir = ent.dir;
+
+    // only hard-reset on idle↔walk; on dir change keep phase, just clamp
+    if (a.state !== prevState) {
+      a.timer = 0;
+      a.frame = a.state === 'idle' ? 0 : walkStart;
+    } else if (ent.dir !== prevDir) {
+      // keep relative progress, clamp into new dir's range
+      if (a.state === 'idle') {
+        a.frame = Math.min(a.frame, Math.max(0, Math.min(idleCount, maxF) - 1));
+      } else {
+        const span = Math.max(1, walkEnd - walkStart);
+        const phase = (a.frame - walkStart) % span;
+        a.frame = walkStart + ((phase % span) + span) % span;
+        if (a.frame >= walkEnd) a.frame = walkStart;
+      }
     }
-    const ms=a.state==='idle'?idleMs:walkMs;
-    a.timer+=dt;
-    if(a.timer>=ms){
-      a.timer-=ms;
-      if(a.state==='idle') a.frame=(a.frame+1)%Math.max(1,idleCount);
-      else { a.frame++; if(a.frame>=totalCols) a.frame=idleCount; }
+
+    // hard clamp every tick
+    if (a.state === 'idle') {
+      const idleMax = Math.max(1, Math.min(idleCount, maxF));
+      if (a.frame < 0 || a.frame >= idleMax) a.frame = 0;
+    } else {
+      if (a.frame < walkStart || a.frame >= walkEnd) a.frame = walkStart;
+    }
+
+    const ms = a.state === 'idle' ? idleMs : walkMs;
+    a.timer += dt;
+    if (a.timer >= ms) {
+      a.timer -= ms;
+      if (a.state === 'idle') {
+        const idleMax = Math.max(1, Math.min(idleCount, maxF));
+        a.frame = (a.frame + 1) % idleMax;
+      } else {
+        a.frame++;
+        if (a.frame >= walkEnd) a.frame = walkStart;
+      }
     }
   }
 
@@ -275,7 +311,7 @@
     const hw=player.w*0.3, hh=player.h*0.36;
     player.x=Math.max(hw,Math.min(mapW-hw,player.x));
     player.y=Math.max(hh,Math.min(mapH-hh,player.y));
-    updateAnim(player,dt,moving,IDLE_MS,WALK_MS,P_IDLE,P_COLS);
+    updateAnim(player,dt,moving,IDLE_MS,WALK_MS,P_IDLE,P_MAX);
 
     // drone
     drone.x+=(player.x-36-drone.x)*0.07;
@@ -289,7 +325,7 @@
       if(Math.abs(dx)>Math.abs(dy)*1.05) drone.dir=dx>0?DIR.RIGHT:DIR.LEFT;
       else drone.dir=dy>0?DIR.DOWN:DIR.UP;
     } else drone.dir=player.dir;
-    updateAnim(drone,dt,dMoving,DRONE_IDLE_MS,DRONE_MOVE_MS,D_IDLE,D_COLS);
+    updateAnim(drone,dt,dMoving,DRONE_IDLE_MS,DRONE_MOVE_MS,D_IDLE,D_MAX);
 
     if(!prepActive){
       if(drone.reloading){
@@ -330,7 +366,7 @@
       }
       z.x=Math.max(28,Math.min(mapW-28,z.x));
       z.y=Math.max(36,Math.min(mapH-36,z.y));
-      updateAnim(z,dt,zm,IDLE_MS,WALK_MS,Z_IDLE,Z_COLS);
+      updateAnim(z,dt,zm,IDLE_MS,WALK_MS,Z_IDLE,Z_MAX);
 
       if(dist<player.r+z.r){
         if(now-z.lastHit>DAMAGE_CD){
@@ -391,10 +427,10 @@
 
     const zs=zombies.filter(z=>z.hp>0).sort((a,b)=>a.y-b.y);
     for(const z of zs){
-      drawSpr(imgZ,z.dir,z.anim.frame,Z_FW,Z_FH,z.x,z.y,z.w,z.h);
+      drawSpr(imgZ,z.dir,z.anim.frame,Z_FW,Z_FH,z.x,z.y,z.w,z.h,Z_MAX);
       drawBar(z.x,z.y-z.h*0.48,z.w*0.6,z.hp/ZOMBIE_MAX_HP);
     }
-    drawSpr(imgP,player.dir,player.anim.frame,P_FW,P_FH,player.x,player.y,player.w,player.h);
+    drawSpr(imgP,player.dir,player.anim.frame,P_FW,P_FH,player.x,player.y,player.w,player.h,P_MAX);
 
     for(const b of bullets){
       ctx.save(); ctx.translate(b.x,b.y); ctx.rotate(b.ang);
@@ -414,7 +450,7 @@
       ctx.globalAlpha=1;
     }
 
-    drawSpr(imgD,drone.dir,drone.anim.frame,D_FW,D_FH,drone.x,drone.y,drone.w,drone.h);
+    drawSpr(imgD,drone.dir,drone.anim.frame,D_FW,D_FH,drone.x,drone.y,drone.w,drone.h,D_MAX);
     ctx.font='11px sans-serif'; ctx.fillStyle='#aaa'; ctx.textAlign='center';
     ctx.fillText('DMG '+DRONE_DMG, drone.x, drone.y-drone.h*0.55);
     if(drone.reloading){
@@ -432,9 +468,16 @@
     ctx.restore();
   }
 
-  function drawSpr(img,dir,frame,fw,fh,x,y,w,h){
-    const sx=Math.floor(frame)*fw, sy=dir*fh;
-    ctx.drawImage(img,sx,sy,fw,fh, Math.round(x-w/2), Math.round(y-h/2), w,h);
+  function drawSpr(img,dir,frame,fw,fh,x,y,w,h,maxPerDir){
+    let f = Math.floor(frame);
+    if (maxPerDir) {
+      const maxF = maxPerDir[dir] || 1;
+      if (f < 0) f = 0;
+      if (f >= maxF) f = maxF - 1;
+    }
+    const sx = f * fw, sy = dir * fh;
+    // skip fully empty source (safety)
+    ctx.drawImage(img, sx, sy, fw, fh, Math.round(x - w/2), Math.round(y - h/2), w, h);
   }
   function drawBar(x,y,w,r){
     ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(x-w/2-1,y-1,w+2,6);
