@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#1a0a2e">
+  <title>PIXEL REALMS</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="game.css">
+</head>
+<body>
+  <!-- Loading Screen -->
+  <div id="loading-screen" class="screen active">
+    <div class="loading-bg"></div>
+    <div class="loading-content">
+      <div class="logo-container">
+        <div class="logo">
+          <div class="logo-crown">👑</div>
+          <h1 class="logo-title">PIXEL REALMS</h1>
+          <div class="logo-swords">⚔ ⚔</div>
+        </div>
+      </div>
+      <div class="loading-bar-wrap">
+        <div class="loading-bar"><div id="loading-progress" class="loading-fill"></div></div>
+        <p id="loading-text">Подготовка игрового мира…</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Character Creation -->
+  <div id="create-screen" class="screen">
+    <div class="create-panel">
+      <h2>Создание персонажа</h2>
+      <div class="form-group">
+        <label>Игровой ник</label>
+        <input type="text" id="nick-input" maxlength="16" placeholder="Введите ник…" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label>Выберите класс</label>
+        <div class="class-grid" id="class-grid"></div>
+      </div>
+      <button id="btn-create" class="btn btn-gold" disabled>Начать игру</button>
+    </div>
+  </div>
+
+  <!-- Main Menu -->
+  <div id="main-screen" class="screen">
+    <header class="top-bar">
+      <div class="player-info">
+        <div class="avatar" id="main-avatar">⚔</div>
+        <div class="info-text">
+          <span id="main-nick">—</span>
+          <span id="main-level">Lv. 1</span>
+        </div>
+      </div>
+      <div class="currency-bar">
+        <span class="cur bronze" title="Бронза">🪙 <b id="cur-bronze">0</b></span>
+        <span class="cur silver" title="Серебро">⚪ <b id="cur-silver">0</b></span>
+        <span class="cur gold" title="Золото">🟡 <b id="cur-gold">0</b></span>
+        <span class="power" title="Мощь">💪 <b id="main-power">0</b></span>
+      </div>
+      <button class="btn-icon" id="btn-settings" title="Настройки">⚙</button>
+    </header>
+
+    <div class="main-bg"></div>
+
+    <nav class="main-nav">
+      <button class="nav-btn" data-screen="guild"><span class="nav-icon">🛡</span><span>Гильдия</span></button>
+      <button class="nav-btn" data-screen="barracks"><span class="nav-icon">🏛</span><span>Казарма</span></button>
+      <button class="nav-btn" data-screen="battle"><span class="nav-icon">⚔</span><span>Сражения</span></button>
+      <button class="nav-btn" data-screen="profile"><span class="nav-icon">👤</span><span>Профиль</span></button>
+      <button class="nav-btn" data-screen="tavern"><span class="nav-icon">🍺</span><span>Таверна</span></button>
+      <button class="nav-btn" data-screen="world"><span class="nav-icon">🗺</span><span>Мир</span></button>
+    </nav>
+
+    <div class="exp-bar-wrap">
+      <div class="exp-bar"><div id="exp-fill" class="exp-fill"></div></div>
+      <span id="exp-text">0 / 100</span>
+    </div>
+  </div>
+
+  <!-- Profile Screen -->
+  <div id="profile-screen" class="screen">
+    <header class="sub-header">
+      <button class="btn-back" data-back>←</button>
+      <h2>Профиль</h2>
+    </header>
+    <div class="profile-layout">
+      <div class="equip-area">
+        <div class="equip-slots" id="equip-slots"></div>
+        <div class="char-preview" id="char-preview">
+          <div class="char-sprite" id="char-sprite">🧙</div>
+        </div>
+      </div>
+      <div class="inv-area">
+        <h3>Инвентарь</h3>
+        <div class="inv-grid" id="inv-grid"></div>
+      </div>
+      <div class="stats-panel" id="stats-panel"></div>
+    </div>
+  </div>
+
+  <!-- Barracks Screen -->
+  <div id="barracks-screen" class="screen">
+    <header class="sub-header">
+      <button class="btn-back" data-back>←</button>
+      <h2>Казарма</h2>
+    </header>
+    <div class="barracks-content">
+      <div class="active-supports">
+        <h3>Активные саппорты <span id="active-count">(0/3)</span></h3>
+        <div class="support-slots" id="active-supports"></div>
+      </div>
+      <div class="owned-supports">
+        <h3>Ваши саппорты</h3>
+        <div class="support-list" id="owned-supports"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Guild Screen -->
+  <div id="guild-screen" class="screen">
+    <header class="sub-header">
+      <button class="btn-back" data-back>←</button>
+      <h2>Гильдия</h2>
+    </header>
+    <div class="guild-content" id="guild-content"></div>
+  </div>
+
+  <!-- Battle Screen -->
+  <div id="battle-screen" class="screen">
+    <header class="sub-header">
+      <button class="btn-back" data-back>←</button>
+      <h2>Сражения</h2>
+    </header>
+    <div class="battle-tabs">
+      <button class="tab active" data-tab="pve">PvE</button>
+      <button class="tab locked" data-tab="pvp">PvP <span class="soon">Скоро</span></button>
+      <button class="tab locked" data-tab="guild-war">Гильдии <span class="soon">Скоро</span></button>
+      <button class="tab" data-tab="quests">Задания</button>
+    </div>
+    <div class="battle-panels">
+      <div id="pve-panel" class="panel active">
+        <p class="hint">Исследуйте мир и сражайтесь с врагами.</p>
+        <button class="btn btn-gold" id="btn-open-world">Открыть карту мира</button>
+      </div>
+      <div id="pvp-panel" class="panel">
+        <div class="locked-panel">⚔ PvP скоро будет доступен</div>
+      </div>
+      <div id="guild-war-panel" class="panel">
+        <div class="locked-panel">🛡 Гильдейские войны скоро</div>
+      </div>
+      <div id="quests-panel" class="panel">
+        <div id="quest-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- World Map Screen -->
+  <div id="world-screen" class="screen">
+    <header class="sub-header">
+      <button class="btn-back" data-back>←</button>
+      <h2>Карта мира</h2>
+      <span id="world-quest-hint" class="quest-hint"></span>
+    </header>
+    <div class="world-map" id="world-map">
+      <canvas id="map-canvas" width="360" height="480"></canvas>
+      <div class="map-legend">Нажмите на врага, чтобы начать бой</div>
+    </div>
+  </div>
+
+  <!-- Combat Screen -->
+  <div id="combat-screen" class="screen">
+    <div class="combat-arena" id="combat-arena">
+      <div class="combat-side enemy">
+        <div class="combat-name" id="enemy-name">Враг</div>
+        <div class="combat-sprite" id="enemy-sprite">👹</div>
+        <div class="hp-bar"><div id="enemy-hp" class="hp-fill enemy"></div></div>
+        <div class="combat-lvl" id="enemy-lvl">Lv.1</div>
+      </div>
+      <div class="combat-log" id="combat-log"></div>
+      <div class="combat-side player">
+        <div class="combat-name" id="player-combat-name">Вы</div>
+        <div class="combat-sprite" id="player-combat-sprite">🧙</div>
+        <div class="hp-bar"><div id="player-hp" class="hp-fill player"></div></div>
+        <div class="combat-lvl" id="player-combat-lvl">Lv.1</div>
+      </div>
+    </div>
+    <div class="combat-supports" id="combat-supports"></div>
+    <div class="combat-actions">
+      <button class="btn btn-gold" id="btn-attack">Атака</button>
+      <button class="btn" id="btn-skill">Способность</button>
+      <button class="btn btn-danger" id="btn-flee">Бежать</button>
+    </div>
+  </div>
+
+  <!-- Tavern Screen -->
+  <div id="tavern-screen" class="screen">
+    <header class="sub-header">
+      <button class="btn-back" data-back>←</button>
+      <h2>Таверна</h2>
+    </header>
+    <div class="tavern-timer">
+      Следующее обновление через <span id="tavern-timer">30:00</span>
+      <button class="btn btn-sm" id="btn-refresh-tavern">Обновить (50 ⚪)</button>
+    </div>
+    <div class="tavern-tabs">
+      <button class="tab active" data-tab="hire">Наём</button>
+      <button class="tab" data-tab="tavern-quest">Задание</button>
+    </div>
+    <div class="tavern-panels">
+      <div id="hire-panel" class="panel active">
+        <div class="hire-list" id="hire-list"></div>
+      </div>
+      <div id="tavern-quest-panel" class="panel">
+        <div class="quest-card special">
+          <h3>🛡 Охрана торговца</h3>
+          <p>Торговец просит защитить его от нападения бандитов (4–7 шт).</p>
+          <button class="btn btn-gold" id="btn-accept-guard">Принять</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal">
+    <div class="modal-content">
+      <h2>Настройки</h2>
+      <div class="setting-row">
+        <label>Звук</label>
+        <input type="range" id="vol-sfx" min="0" max="100" value="70">
+      </div>
+      <div class="setting-row">
+        <label>Музыка</label>
+        <input type="range" id="vol-music" min="0" max="100" value="40">
+      </div>
+      <button class="btn btn-danger" id="btn-new-game">Новая игра</button>
+      <button class="btn" id="btn-close-settings">Закрыть</button>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast"></div>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" class="modal">
+    <div class="modal-content">
+      <p id="confirm-text"></p>
+      <div class="modal-actions">
+        <button class="btn btn-gold" id="confirm-yes">Да</button>
+        <button class="btn" id="confirm-no">Нет</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Item Detail Modal -->
+  <div id="item-modal" class="modal">
+    <div class="modal-content item-detail" id="item-detail"></div>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
