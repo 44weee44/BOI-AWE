@@ -191,3 +191,55 @@ export function resolveRewards(player, enemy, isGuard = false) {
 
   return { reward, leveled };
 }
+
+
+export function startGroupCombat(player, enemies) {
+  const single = startCombat(player, enemies[0]);
+  single.enemies = enemies.map(e => ({ ...e }));
+  single.isGroup = true;
+  single.enemyIndex = 0;
+  // Aggregate display enemy is current target
+  return single;
+}
+
+export function combatGroupTurn(state, action) {
+  if (state.finished) return state;
+  // Target current living enemy
+  const living = state.enemies.filter(e => e.hp > 0);
+  if (!living.length) {
+    state.finished = true;
+    state.victory = true;
+    return state;
+  }
+  state.enemy = living[0];
+  combatTurn(state, action);
+  // Sync back
+  const idx = state.enemies.findIndex(e => e.name === state.enemy.name && e.level === state.enemy.level);
+  // Better: track by reference via mapId or index
+  for (let i = 0; i < state.enemies.length; i++) {
+    if (state.enemies[i].hp > 0) {
+      // Update the one we fought if hp changed
+      break;
+    }
+  }
+  // Copy hp back to matching enemy in group
+  const target = living[0];
+  target.hp = state.enemy.hp;
+  
+  if (state.enemy.hp <= 0) {
+    state.log.push({ type: 'buff', text: `${state.enemy.name} повержен!` });
+  }
+  
+  const stillAlive = state.enemies.filter(e => e.hp > 0);
+  if (!stillAlive.length) {
+    state.finished = true;
+    state.victory = true;
+  } else if (state.player.hp <= 0) {
+    state.finished = true;
+    state.victory = false;
+  } else {
+    // Next target
+    state.enemy = stillAlive[0];
+  }
+  return state;
+}

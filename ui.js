@@ -47,7 +47,8 @@ export function updateTopBar(player) {
   const stats = computeStats(player);
   $('#main-nick').textContent = player.nick;
   $('#main-level').textContent = `Lv. ${player.level}`;
-  $('#main-avatar').textContent = CLASSES[player.classId]?.icon || '⚔';
+  const av = $('#main-avatar');
+  av.innerHTML = `<img src="${player.classId}.png" alt="" onerror="this.parentNode.textContent='${CLASSES[player.classId]?.icon || '⚔'}'">`;
   $('#cur-bronze').textContent = player.currency.bronze;
   $('#cur-silver').textContent = player.currency.silver;
   $('#cur-gold').textContent = player.currency.gold;
@@ -63,8 +64,10 @@ export function renderClassGrid(selectedId, onSelect) {
   Object.values(CLASSES).forEach(cls => {
     const card = document.createElement('div');
     card.className = 'class-card' + (selectedId === cls.id ? ' selected' : '');
+    const imgSrc = `${cls.id}.png`;
     card.innerHTML = `
-      <div class="class-icon">${cls.icon}</div>
+      <img src="${imgSrc}" alt="${cls.name}" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+      <div class="class-icon" style="display:none">${cls.icon}</div>
       <div class="class-name">${cls.name}</div>
       <div class="class-role">${cls.role}</div>
     `;
@@ -87,7 +90,9 @@ export function renderProfile(player) {
     slotsEl.appendChild(div);
   });
 
-  $('#char-sprite').textContent = CLASSES[player.classId]?.icon || '🧙';
+  const cs = $('#char-sprite');
+  const cid = player.classId;
+  cs.innerHTML = `<img src="${cid}.png" alt="" onerror="this.parentNode.textContent='${CLASSES[cid]?.icon || '⚔'}'">`;
 
   const inv = $('#inv-grid');
   inv.innerHTML = '';

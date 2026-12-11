@@ -14,11 +14,8 @@
     <div class="loading-bg"></div>
     <div class="loading-content">
       <div class="logo-container">
-        <div class="logo">
-          <div class="logo-crown">👑</div>
-          <h1 class="logo-title">PIXEL REALMS</h1>
-          <div class="logo-swords">⚔ ⚔</div>
-        </div>
+        <img class="logo-img" src="logo.png" alt="PIXEL REALMS" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+        <div class="logo-fallback" style="display:none"><h1>PIXEL REALMS</h1></div>
       </div>
       <div class="loading-bar-wrap">
         <div class="loading-bar"><div id="loading-progress" class="loading-fill"></div></div>

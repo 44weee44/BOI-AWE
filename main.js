@@ -3,7 +3,7 @@
 import { CLASSES } from './classes.js';
 import { createPlayer, computeStats, canAfford, spend, gainCurrency } from './player.js';
 import { equipItem, unequipItem, sellItem } from './inventory.js';
-import { startCombat, combatTurn, resolveRewards, createBandits } from './combat.js';
+import { startCombat, combatTurn, resolveRewards, createBandits, startGroupCombat, combatGroupTurn } from './combat.js';
 import { generateWorldEnemies, drawMap, hitTestEnemy } from './world.js';
 import { getTavernState, forceRefresh, formatTimer, hireSupport } from './tavern.js';
 import { setActive, removeActive, upgradeSupport, MAX_ACTIVE } from './barracks.js';
@@ -71,11 +71,12 @@ function delay(ms) {
 // ---------- Character creation ----------
 function initCreate() {
   state.selectedClass = null;
-  renderClassGrid(null, id => {
+  const onSelect = id => {
     state.selectedClass = id;
-    renderClassGrid(id, arguments.callee);
+    renderClassGrid(id, onSelect);
     checkCreateBtn();
-  });
+  };
+  renderClassGrid(null, onSelect);
   $('#nick-input').oninput = checkCreateBtn;
   $('#btn-create').onclick = () => {
     const nick = $('#nick-input').value.trim();
@@ -180,29 +181,30 @@ function openScreen(name) {
       break;
     case 'barracks':
       showScreen('barracks-screen');
-      renderBarracks(state.player, {
+      const barracksHandlers = {
         activate: id => {
           if (setActive(state.player, id)) {
-            renderBarracks(state.player, arguments[0]);
+            renderBarracks(state.player, barracksHandlers);
             save();
             toast('Саппорт активирован');
           } else toast('Слоты заполнены (макс. 3)');
         },
         remove: id => {
           removeActive(state.player, id);
-          renderBarracks(state.player, arguments[0]);
+          renderBarracks(state.player, barracksHandlers);
           save();
         },
         upgrade: id => {
           const r = upgradeSupport(state.player, id);
           if (r.ok) {
-            renderBarracks(state.player, arguments[0]);
+            renderBarracks(state.player, barracksHandlers);
             updateTopBar(state.player);
             save();
             toast('Саппорт улучшен!');
           } else toast(r.msg);
         }
-      });
+      };
+      renderBarracks(state.player, barracksHandlers);
       break;
     case 'guild':
       showScreen('guild-screen');
@@ -391,7 +393,12 @@ function beginCombat(enemy, isGuard = false) {
 
 function doCombatAction(action) {
   if (!state.combat || state.combat.finished) return;
-  combatTurn(state.combat, action);
+  if (state.combat.isGroup) {
+    combatGroupTurn(state.combat, action);
+    updateGroupUI();
+  } else {
+    combatTurn(state.combat, action);
+  }
   updateCombatUI(state.combat);
 
   if (state.combat.finished) {
@@ -445,17 +452,47 @@ async function startGuardQuest() {
   const r = acceptGuardQuest(state.player);
   if (!r.ok) {
     toast(r.msg || 'Уже принято');
-    // still allow fight
   }
   const count = 4 + Math.floor(Math.random() * 4);
-  // Fight as one combined "bandit pack"
-  const pack = createBandits(state.player.level, 1)[0];
-  pack.name = `Бандиты (×${count})`;
-  pack.hp = Math.round(pack.hp * (count * 0.55));
-  pack.maxHp = pack.hp;
-  pack.atk = Math.round(pack.atk * (1 + count * 0.12));
-  pack.icon = '🥷';
-  beginCombat(pack, true);
+  const bandits = createBandits(state.player.level, count);
+  bandits.forEach((b, i) => {
+    b.name = `Бандит ${i + 1}`;
+    b.mapId = 'bandit_' + i;
+  });
+  // Start group combat — fight them one by one but all are real separate HP pools
+  state.combat = startGroupCombat(state.player, bandits);
+  state.combat.isGuard = true;
+  showScreen('combat-screen');
+  const supEl = document.getElementById('combat-supports');
+  if (supEl) {
+    supEl.innerHTML = state.player.activeSupports.map(sid => {
+      const s = state.player.supports.find(x => x.id === sid);
+      return s ? `<span class="mini-s">${s.icon}</span>` : '';
+    }).join('');
+  }
+  // Show group strip
+  updateGroupUI();
+  updateCombatUI(state.combat);
+  toast(`На вас напали ${count} бандитов!`);
+}
+
+function updateGroupUI() {
+  if (!state.combat?.isGroup) return;
+  const arena = document.getElementById('combat-arena');
+  let strip = document.getElementById('enemy-group-strip');
+  if (!strip && arena) {
+    strip = document.createElement('div');
+    strip.id = 'enemy-group-strip';
+    strip.className = 'enemy-group';
+    const enemySide = arena.querySelector('.combat-side.enemy');
+    if (enemySide) enemySide.parentNode.insertBefore(strip, enemySide);
+  }
+  if (!strip) return;
+  strip.innerHTML = state.combat.enemies.map(e => {
+    const pct = Math.max(0, (e.hp / e.maxHp) * 100);
+    const dead = e.hp <= 0 ? 'opacity:.35' : '';
+    return `<div class="enemy-mini" style="${dead}"><div>${e.icon || '🥷'}</div><div class="em-hp"><div style="width:${pct}%"></div></div></div>`;
+  }).join('');
 }
 
 function claimQuest(id) {
